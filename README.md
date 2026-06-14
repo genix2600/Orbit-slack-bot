@@ -1,8 +1,18 @@
+
+# Project Title
+
+A brief description of what this project does and who it's for
+
 # Vector
 
 Vector is a multi-purpose Slack bot built for the Hack Club Slack workspace. It combines AI chat, developer tools, NASA apod, reminders, and utility commands into a single bot powered by Slack Bolt and Node.js.
 
 > **Fun fact:** VECTOR stands for *Very Efficient Communications, Tracking, Operations, and Reporting*.
+
+### AI Usage Declaration
+
+AI was used for debugging code and to generate the profile picture and the banner image of Vector.
+
 
 ## Features
 
