@@ -1,5 +1,5 @@
 {
-  "name": "orbit-slack-bot",
+  "name": "vector-slack-bot",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
@@ -8,16 +8,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/genix2600/Orbit-slack-bot.git"
+    "url": "git+https://github.com/genix2600/Vector-slack-bot.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/genix2600/Orbit-slack-bot/issues"
+    "url": "https://github.com/genix2600/Vector-slack-bot/issues"
   },
-  "homepage": "https://github.com/genix2600/Orbit-slack-bot#readme",
+  "homepage": "https://github.com/genix2600/Vector-slack-bot#readme",
   "dependencies": {
     "@slack/bolt": "^4.7.3",
     "axios": "^1.17.0",

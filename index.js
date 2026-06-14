@@ -459,7 +459,97 @@ app.command("/vector-unremind", async ({ ack, respond, command }) => {
   reminders = reminders.filter(r => r.id !== id);
   fs.writeFileSync("./reminders.json", JSON.stringify(reminders, null, 2));
  
-  await respond({ text: `✅ Reminder cancelled: _${target.message}_` });
+  await respond({ text: `Reminder cancelled: _${target.message}_` });
+});
+
+// GROQ
+
+app.event("app_mention", async ({event, client}) => {
+
+  if (event.bot_id) return; // Ignore bot messages
+
+  try {
+    const text = event.text.replace(/<@[^>]+>/g, "").trim();
+    if (!text) 
+    {
+      await client.chat.postMessage({
+        channel: event.channel,
+        text: "hi lol"
+      });
+      return;
+    }
+    let messages;
+
+    if(event.thread_ts) {
+      const thread = await client.conversations.replies({
+        channel: event.channel,
+        ts: event.thread_ts,
+        limit: 10,
+        inclusive: true
+      });
+      messages = thread.messages
+        .slice(-10)
+        .map(m => `${m.user}: ${m.text}`)
+        .join("\n");
+    }
+    else {
+    const history = await client.conversations.history({
+      channel: event.channel,
+      limit: 10,
+      inclusive: true,
+      oldest: (Date.now() - 60 * 60 * 1000) / 1000
+    });
+
+    const messages = history.messages
+      .reverse()
+      .slice(-10)
+      .map(m => `${m.user}: ${m.text}`)
+      .join("\n");
+
+  }
+
+    const response = await axios.post(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        model: "llama-3.1-8b-instant",
+        messages: [
+          {
+            role: "system",
+            content: "You are Vector, a Slack bot for the Hack Club workspace. Reply in a casual tone, lowercase, slangs are good (wsg, fr, ngl, etc), usually 1-2 short sentences (more if asked), don't overdo emojis, don't explain that you're an AI. Use the channel context to inform your response. If the user message is a question, answer it directly. If it's a statement, respond in a relevant and engaging way. Always be friendly and helpful. Do not invent facts not present in the conversation."
+          },
+          {
+            role: "user",
+            content: `Recent channel context:
+            ${messages}
+            Current user message:
+            ${text}`
+          }
+        ],
+        max_tokens: 80,
+        temperature: 0.9
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+          "Content-Type": "application/json"
+        }
+      }
+    );
+
+    const reply = response.data.choices[0].message.content.trim();
+    await client.chat.postMessage({
+      channel: event.channel,
+      thread_ts: event.thread_ts || event.ts,
+      text: reply
+    });
+  } catch (err) {
+    console.error("app_mention error:", err.response.data || err.message);
+    await client.chat.postMessage({
+      channel: event.channel,
+      thread_ts: event.thread_ts || event.ts,
+      text: "something went wrong, mb. try again later."
+    });
+  }
 });
 
 // HELP
@@ -492,6 +582,7 @@ app.command("/vector-help", async ({ ack, respond }) => {
 \`/vector-catfact\`                                   - Random cat fact
 \`/vector-joke\`                                      - Random joke
 \`/vector-hello\`                                     - Say hi
+\`@vector <message>\`                            - Chat with Vector
  
 \`/vector-about\`                                     - About Vector
 \`/vector-help\`                                      - Show this message`
