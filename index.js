@@ -500,11 +500,13 @@ app.event("app_mention", async ({event, client}) => {
       oldest: (Date.now() - 60 * 60 * 1000) / 1000
     });
 
-    const messages = history.messages
+    messages = history.messages
       .reverse()
       .slice(-10)
       .map(m => `${m.user}: ${m.text}`)
       .join("\n");
+      console.log("CHANNEL CONTEXT:");
+      console.log(messages);
 
   }
 
