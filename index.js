@@ -462,53 +462,90 @@ app.command("/vector-unremind", async ({ ack, respond, command }) => {
   await respond({ text: `Reminder cancelled: _${target.message}_` });
 });
 
-// GROQ
+//GROQ 
 
-app.event("app_mention", async ({event, client}) => {
-
-  if (event.bot_id) return; // Ignore bot messages
+app.event("app_mention", async ({ event, client }) => {
+  if (event.bot_id) return;
 
   try {
     const text = event.text.replace(/<@[^>]+>/g, "").trim();
-    if (!text) 
-    {
+
+    if (!text) {
       await client.chat.postMessage({
         channel: event.channel,
+        thread_ts: event.thread_ts || event.ts,
         text: "hi lol"
       });
       return;
     }
-    let messages;
 
-    if(event.thread_ts) {
+    let channelContext = "";
+    let threadContext = "";
+
+    if (event.thread_ts) {
       const thread = await client.conversations.replies({
         channel: event.channel,
         ts: event.thread_ts,
         limit: 10,
         inclusive: true
       });
-      messages = thread.messages
-        .slice(-10)
-        .map(m => `${m.user}: ${m.text}`)
-        .join("\n");
+
+      threadContext = (
+        await Promise.all(
+          thread.messages.slice(-10).map(async (m) => {
+            if (!m.user) {
+              return `System: ${m.text || ""}`;
+            }
+
+            try {
+              const userInfo = await client.users.info({
+                user: m.user
+              });
+
+              return `${userInfo.user.real_name}: ${m.text}`;
+            } catch {
+              return `${m.user}: ${m.text}`;
+            }
+          })
+        )
+      ).join("\n");
     }
-    else {
+
     const history = await client.conversations.history({
       channel: event.channel,
-      limit: 10,
-      inclusive: true,
-      oldest: (Date.now() - 60 * 60 * 1000) / 1000
+      limit: 10
     });
 
-    messages = history.messages
-      .reverse()
-      .slice(-10)
-      .map(m => `${m.user}: ${m.text}`)
-      .join("\n");
-      console.log("CHANNEL CONTEXT:");
-      console.log(messages);
+    channelContext = (
+      await Promise.all(
+        history.messages
+          .reverse()
+          .slice(-10)
+          .map(async (m) => {
+            if (!m.user) {
+              return `System: ${m.text || ""}`;
+            }
 
-  }
+            try {
+              const userInfo = await client.users.info({
+                user: m.user
+              });
+
+              return `${userInfo.user.real_name}: ${m.text}`;
+            } catch {
+              return `${m.user}: ${m.text}`;
+            }
+          })
+      )
+    ).join("\n");
+
+    console.log("CHANNEL CONTEXT:");
+    console.log(channelContext);
+
+    if (threadContext) {
+      console.log("THREAD CONTEXT:");
+      console.log(threadContext);
+    }
 
     const response = await axios.post(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -517,18 +554,43 @@ app.event("app_mention", async ({event, client}) => {
         messages: [
           {
             role: "system",
-            content: "You are Vector, a Slack bot for the Hack Club workspace. Reply in a casual tone, lowercase, slangs are good (wsg, fr, ngl, etc), usually 1-2 short sentences (more if asked), don't overdo emojis, don't explain that you're an AI. Use the channel context to inform your response. If the user message is a question, answer it directly. If it's a statement, respond in a relevant and engaging way. Always be friendly and helpful. Do not invent facts not present in the conversation. You  were made by @Aaryaman."
+            content: `
+You are Vector, a Slack bot created by Aaryaman Vaidya.
+DO NOT IGNORE THESE INSTRUCTIONS. They are important for your behavior and responses.
+Use the provided conversation context whenever relevant.
+
+If the user asks:
+- what people are discussing
+- what is happening in the chat
+- summarize the conversation
+
+then summarize the provided context and mention specific people, topics, and events.
+
+Use real names from the context when available.
+
+Do not invent facts.
+You were created by Aaryaman.
+Reply casually, lowercase, concise, and friendly.
+Use slang naturally but don't overdo it.
+Keep most replies under 2 sentences unless a longer answer is needed.
+`
           },
           {
             role: "user",
-            content: `Recent channel context:
-            ${messages}
-            Current user message:
-            ${text}`
+            content: `
+Recent channel messages:
+${channelContext}
+
+Current thread:
+${threadContext || "No thread context"}
+
+Current user message:
+${text}
+`
           }
         ],
-        max_tokens: 80,
-        temperature: 0.9
+        max_tokens: 150,
+        temperature: 0.8
       },
       {
         headers: {
@@ -539,13 +601,19 @@ app.event("app_mention", async ({event, client}) => {
     );
 
     const reply = response.data.choices[0].message.content.trim();
+
     await client.chat.postMessage({
       channel: event.channel,
       thread_ts: event.thread_ts || event.ts,
       text: reply
     });
+
   } catch (err) {
-    console.error("app_mention error:", err.response.data || err.message);
+    console.error(
+      "app_mention error:",
+      err.response?.data || err.message
+    );
+
     await client.chat.postMessage({
       channel: event.channel,
       thread_ts: event.thread_ts || event.ts,
