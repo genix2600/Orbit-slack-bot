@@ -462,7 +462,30 @@ app.command("/vector-unremind", async ({ ack, respond, command }) => {
   await respond({ text: `Reminder cancelled: _${target.message}_` });
 });
 
-//GROQ 
+//GROQ
+
+const userNameCache = new Map();
+
+async function resolveUserName(client, userId) {
+  if (userNameCache.has(userId)) {
+    return userNameCache.get(userId);
+  }
+
+  try {
+    const userInfo = await client.users.info({ user: userId });
+    const name =
+      userInfo.user.real_name ||
+      userInfo.user.profile?.display_name ||
+      userInfo.user.name ||
+      "someone";
+
+    userNameCache.set(userId, name);
+    return name;
+  } catch (err) {
+    console.error(`users.info failed for ${userId}:`, err.data?.error || err.message);
+    return "someone";
+  }
+}
 
 app.event("app_mention", async ({ event, client }) => {
   if (event.bot_id) return;
@@ -496,16 +519,8 @@ app.event("app_mention", async ({ event, client }) => {
             if (!m.user) {
               return `System: ${m.text || ""}`;
             }
-
-            try {
-              const userInfo = await client.users.info({
-                user: m.user
-              });
-
-              return `${userInfo.user.real_name}: ${m.text}`;
-            } catch {
-              return `${m.user}: ${m.text}`;
-            }
+            const name = await resolveUserName(client, m.user);
+            return `${name}: ${m.text}`;
           })
         )
       ).join("\n");
@@ -525,16 +540,8 @@ app.event("app_mention", async ({ event, client }) => {
             if (!m.user) {
               return `System: ${m.text || ""}`;
             }
-
-            try {
-              const userInfo = await client.users.info({
-                user: m.user
-              });
-
-              return `${userInfo.user.real_name}: ${m.text}`;
-            } catch {
-              return `${m.user}: ${m.text}`;
-            }
+            const name = await resolveUserName(client, m.user);
+            return `${name}: ${m.text}`;
           })
       )
     ).join("\n");
@@ -555,24 +562,22 @@ app.event("app_mention", async ({ event, client }) => {
           {
             role: "system",
             content: `
-You are Vector, a Slack bot created by Aaryaman Vaidya.
-DO NOT IGNORE THESE INSTRUCTIONS. They are important for your behavior and responses.
-Use the provided conversation context whenever relevant.
+You are Vector, a Slack bot created by Aaryaman for the Hack Club workspace.
 
-If the user asks:
-- what people are discussing
-- what is happening in the chat
-- summarize the conversation
+Default behavior: answer the user's current message directly and helpfully, like a normal chat reply. Most questions (e.g. "what is X", "how do I do Y", "explain Z") are NOT about the chat itself — just answer them normally using your own knowledge.
 
-then summarize the provided context and mention specific people, topics, and events.
+Only use the provided channel/thread context to summarize or describe the conversation if the user EXPLICITLY asks something like:
+- "what are people talking about"
+- "what's happening in this chat / channel"
+- "summarize this thread"
+- "what did <person> say about X"
 
-Use real names from the context when available.
+If the context isn't relevant to the user's current message, ignore it entirely.
+
+Never output raw Slack user IDs (things like U0123ABC or similar mixed-case alphanumeric strings). Use real names from the context when relevant, or just say "someone" if unsure.
 
 Do not invent facts.
-You were created by Aaryaman.
-Reply casually, lowercase, concise, and friendly.
-Use slang naturally but don't overdo it.
-Keep most replies under 2 sentences unless a longer answer is needed.
+Always reply casually, lowercase, concise — usually 1-2 sentences. Slang is fine, don't overdo it.
 `
           },
           {
